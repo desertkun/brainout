@@ -34,6 +34,13 @@ public class ServerSettings extends CoreSettings
     private String zone;
     private long lastConflict;
 
+    /**
+     * Offline hosting only: when true, register a file-backed {@link LocalMarketService} in
+     * place of the platform market, so the market and real-estate flows work without the
+     * anthill platform. Off by default; see LocalMarketService.
+     */
+    private boolean localMarket;
+
     private boolean autoBalanceEnabled;
     private int autoBalanceValue;
     private float restartIn;
@@ -231,6 +238,13 @@ public class ServerSettings extends CoreSettings
         super.read(json, jsonData);
 
         this.modeDelay = jsonData.getFloat("modeDelay", 0);
+
+        // Sandbox mode: all content unlocked and free. On unless the settings say otherwise.
+        setSandbox(jsonData.getBoolean("sandbox", true));
+
+        // Offline market: register the file-backed market service. Off unless the settings
+        // say otherwise (it is only meaningful when hosting offline).
+        this.localMarket = jsonData.getBoolean("localMarket", false);
 
         this.developerMode = jsonData.getBoolean("developerMode", false);
         this.ratingEnabled = jsonData.getBoolean("ratingEnabled", true);
@@ -485,6 +499,11 @@ public class ServerSettings extends CoreSettings
     public boolean isProductionMode()
     {
         return !developerMode;
+    }
+
+    public boolean isLocalMarket()
+    {
+        return localMarket;
     }
 
     public boolean isRatingEnabled()

@@ -8,6 +8,8 @@
 
 	"name": "Normal #1",
 
+	"localMarket": true,
+
 	"packages":
 	[
 		"base",

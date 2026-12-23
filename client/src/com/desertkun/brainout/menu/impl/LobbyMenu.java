@@ -459,6 +459,8 @@ public class LobbyMenu extends PlayerSelectionMenu
         return false;
     }
 
+    private boolean serverButtonPosPrinted;
+
     private void updateControlsInfo()
     {
         playersOnline = new Label("", BrainOutClient.Skin, "title-green");
@@ -485,6 +487,10 @@ public class LobbyMenu extends PlayerSelectionMenu
             BrainOutClient.Skin, "button-default");
         TextButton profile = new TextButton(
             L.get("MENU_CONNECT_ACCOUNT"),
+            BrainOutClient.Skin, "button-default");
+
+        TextButton serverSwitch = new TextButton(
+            "SERVER",
             BrainOutClient.Skin, "button-default");
 
         base.addListener(new ClickOverListener()
@@ -553,6 +559,17 @@ public class LobbyMenu extends PlayerSelectionMenu
             }
         });
 
+        serverSwitch.addListener(new ClickOverListener()
+        {
+            @Override
+            public void clicked(InputEvent event, float x, float y)
+            {
+                Menu.playSound(MenuSound.select);
+
+                pushMenu(new ServerSwitchMenu());
+            }
+        });
+
         controls.add(playersOnline).colspan(3).expandX().pad(8).padTop(0).fillX().row();
 
         controls.add(base).colspan(3).expandX().height(32).fillX().row();
@@ -561,6 +578,7 @@ public class LobbyMenu extends PlayerSelectionMenu
         controls.add(freePlay).colspan(3).expandX().height(32).fillX().row();
         controls.add(findGame).colspan(3).expandX().height(32).fillX().row();
         controls.add(profile).colspan(3).expandX().height(32).fillX().row();
+        controls.add(serverSwitch).colspan(3).expandX().height(32).fillX().row();
 
         {
             {
@@ -640,6 +658,25 @@ public class LobbyMenu extends PlayerSelectionMenu
 
                 controls.add(exit).expandX().height(32).fillX().row();
             }
+        }
+
+        if (!serverButtonPosPrinted && Boolean.getBoolean("brainout.debug.serverButton"))
+        {
+            serverButtonPosPrinted = true;
+
+            final TextButton serverButton = serverSwitch;
+
+            getRootActor().addAction(Actions.sequence(
+                Actions.delay(3f),
+                Actions.run(() ->
+                {
+                    com.badlogic.gdx.math.Vector2 pos =
+                        serverButton.localToStageCoordinates(new com.badlogic.gdx.math.Vector2());
+
+                    System.out.println("SERVERBTN pos=" + pos.x + "," + pos.y +
+                        " size=" + serverButton.getWidth() + "x" + serverButton.getHeight() +
+                        " stage=" + getWidth() + "x" + getHeight());
+                })));
         }
     }
 
@@ -828,9 +865,7 @@ public class LobbyMenu extends PlayerSelectionMenu
     {
         if (!BrainOut.OnlineEnabled())
         {
-            BrainOutClient.getInstance().topState().pushMenu(new AlertPopup(
-                    BrainOutClient.Env.getOfflineBuildError("Run Server Game Phase.bat")
-            ));
+            connectMatchServerOffline();
             return;
         }
 
@@ -929,13 +964,26 @@ public class LobbyMenu extends PlayerSelectionMenu
         ));
     }
 
+    /**
+     * Offline handoff into the all-modes match server.
+     *
+     * See {@link OfflineHandoff} for how the target address is derived and
+     * how it can be overridden with the brainout.lobby.matchServer property.
+     */
+    private void connectMatchServerOffline()
+    {
+        OfflineHandoff.connect("brainout.lobby.matchServer", 3, () ->
+            BrainOutClient.getInstance().topState().pushMenu(new AlertPopup(
+                BrainOutClient.Env.getOfflineBuildError("Run Server Game Phase.bat")
+            ))
+        );
+    }
+
     private void quickPlay()
     {
         if (!BrainOut.OnlineEnabled())
         {
-            BrainOutClient.getInstance().topState().pushMenu(new AlertPopup(
-                BrainOutClient.Env.getOfflineBuildError("Run Server Game Phase.bat")
-            ));
+            connectMatchServerOffline();
             return;
         }
 

@@ -71,6 +71,10 @@ bin/server/packages/
 brainout-server.jar
 bin/obfuscated
 bin/client
+bin/server-match/
+bin/.play-server-owner
+bin/*.log.old
+bin/*.log.crash
 scripts/steam/output
 *.log
 bin/ch/brainout-ch.jar

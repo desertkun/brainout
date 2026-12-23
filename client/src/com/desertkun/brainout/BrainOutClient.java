@@ -14,8 +14,10 @@ import com.badlogic.gdx.utils.BufferUtils;
 import com.badlogic.gdx.utils.GdxRuntimeException;
 import com.beust.jcommander.JCommander;
 import com.beust.jcommander.Parameter;
+import com.desertkun.brainout.Constants;
 import com.desertkun.brainout.client.ClientController;
 import com.desertkun.brainout.client.ClientListener;
+import com.desertkun.brainout.client.LocalMarketServiceClient;
 import com.desertkun.brainout.client.SocialController;
 import com.desertkun.brainout.client.settings.ClientSettings;
 import com.desertkun.brainout.common.enums.DisconnectReason;
@@ -35,6 +37,8 @@ import com.desertkun.brainout.playstate.*;
 import com.desertkun.brainout.utils.*;
 import com.esotericsoftware.minlog.Log;
 import org.anthillplatform.runtime.AnthillRuntime;
+import org.anthillplatform.runtime.services.LoginService;
+import org.anthillplatform.runtime.services.MarketService;
 import com.esotericsoftware.spine.SkeletonJson;
 import com.esotericsoftware.spine.SkeletonRenderer;
 import org.anthillplatform.runtime.util.ApplicationInfo;
@@ -83,6 +87,12 @@ public class BrainOutClient extends BrainOut implements ApplicationListener
     @Parameter(names = {"--offline"}, description = "Offline Mode")
     public boolean offline = false;
 
+    @Parameter(names = {"--skip-steam-auth"}, description = "Skip Steam platform authentication (still uses the Steam client for stats/overlay)")
+    public boolean skipSteamAuth = false;
+
+    @Parameter(names = {"--local-market"}, description = "Use the file-backed local market (reads routed through the game server) even in online mode")
+    public boolean localMarket = false;
+
     public static TimeMeasure _render = new TimeMeasure();
     public static TimeMeasure _update = new TimeMeasure();
     public static TimeMeasure _events = new TimeMeasure();
@@ -108,6 +118,18 @@ public class BrainOutClient extends BrainOut implements ApplicationListener
 
         Env = env;
         ClientSett = clientSettings;
+
+        if (skipSteamAuth)
+        {
+            // The hosted stack has no anthill platform: treat the client like the
+            // offline desktop build (CSOnlineInit short-circuits, offline services
+            // are registered in create()). Steam features (stats/overlay/rich
+            // presence/auth ticket) are unaffected. Reversible: drop the flag to
+            // restore the platform flow.
+            offline = true;
+        }
+
+        Constants.Core.setSandboxMode(clientSettings.isSandbox());
     }
 
     @Override
@@ -124,6 +146,19 @@ public class BrainOutClient extends BrainOut implements ApplicationListener
             Version.VERSION);
 
         Online = AnthillRuntime.Create(ENV_SERVICE, applicationInfo);
+
+        if (offline)
+        {
+            registerOfflineServices();
+        }
+        else if (localMarket)
+        {
+            // Online mode with the local-market flag: swap the platform market for
+            // the local proxy before discovery runs, so the discovered "market"
+            // location is never used. Reversible: drop the flag to restore the
+            // platform market service.
+            registerLocalMarketProxy();
+        }
 
         Skin = new SkinFromStream();
         ShapeRenderer = new com.badlogic.gdx.graphics.glutils.ShapeRenderer();
@@ -171,6 +206,66 @@ public class BrainOutClient extends BrainOut implements ApplicationListener
         {
             Gdx.graphics.setFullscreenMode(Env.getTargetFullScreenDisplayMode());
             Env.setTargetFullScreenDisplayMode(null);
+        }
+    }
+
+    /**
+     * Offline the anthill platform is not there: register the local market proxy — its
+     * reads travel through the game server to the file-backed market of the hosted stack
+     * — and a plain login service, so the market menus find a service. The access token
+     * stays null; the server resolves the offline account from the player connection.
+     */
+    private void registerOfflineServices()
+    {
+        try
+        {
+            java.lang.reflect.Field field = AnthillRuntime.class.getDeclaredField("servicesClasses");
+            field.setAccessible(true);
+
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Class<?>> servicesClasses =
+                (java.util.Map<String, Class<?>>) field.get(Online);
+
+            servicesClasses.put(MarketService.ID, LocalMarketServiceClient.class);
+
+            Online.setService(MarketService.ID, "");
+            Online.setService(LoginService.ID, "");
+
+            if (Log.INFO) Log.info("Offline services registered: local market proxy + login stub");
+        }
+        catch (Exception e)
+        {
+            if (Log.ERROR) Log.error("Failed to register offline services: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Online-mode counterpart of the offline market swap: replaces the platform
+     * MarketService with {@link LocalMarketServiceClient}, whose reads route
+     * through the game server (SocialController.sendRequest) to the server's
+     * file-backed market. Registering the service up-front makes the later
+     * discovery setService("market", ...) a no-op for this id (existing wins).
+     */
+    private void registerLocalMarketProxy()
+    {
+        try
+        {
+            java.lang.reflect.Field field = AnthillRuntime.class.getDeclaredField("servicesClasses");
+            field.setAccessible(true);
+
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Class<?>> servicesClasses =
+                (java.util.Map<String, Class<?>>) field.get(Online);
+
+            servicesClasses.put(MarketService.ID, LocalMarketServiceClient.class);
+
+            Online.setService(MarketService.ID, "");
+
+            if (Log.INFO) Log.info("Local market proxy registered (online mode)");
+        }
+        catch (Exception e)
+        {
+            if (Log.ERROR) Log.error("Failed to register the local market proxy: " + e.getMessage());
         }
     }
 

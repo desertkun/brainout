@@ -8,6 +8,8 @@
 
 	"name": "Free Game Mode",
 
+	"localMarket": true,
+
 	"packages":
 	[
 		"base",

@@ -182,6 +182,34 @@ public class Constants
     {
         public static final boolean MULTIPLE_WINDOWS_DISABLED = false;
 
+        /**
+         * Sandbox mode.
+         *
+         * When enabled, every piece of purchasable or level-gated content (weapons, weapon skins,
+         * player skins, weapon upgrades, layouts, badges, ...) is unlocked and free for a new
+         * player: no level requirement, no price, nothing deducted from the wallet.
+         *
+         * In-game currency is deliberately left alone. "ru", gears, skill points, nuclear
+         * material and chips keep working for everything that is not a content unlock:
+         * containers, skill points, the exchange, clan fees and the market.
+         *
+         * Progression systems (quests, quest trees, contracts, achievements, medals and the
+         * battle pass) are excluded, see ContentLockTree.isSandboxUnlockable.
+         *
+         * Controlled by the "sandbox" key of the server and client settings files, on by default.
+         */
+        private static boolean sandboxMode = true;
+
+        public static boolean isSandboxMode()
+        {
+            return sandboxMode;
+        }
+
+        public static void setSandboxMode(boolean enabled)
+        {
+            sandboxMode = enabled;
+        }
+
         public static final String SHOP_ITEM = "shop";
         public static final String UNLOCK_TREE = "unlock-tree";
 
