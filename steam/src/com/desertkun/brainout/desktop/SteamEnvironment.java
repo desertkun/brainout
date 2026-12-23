@@ -7,6 +7,7 @@ import com.desertkun.brainout.BrainOutClient;
 import com.desertkun.brainout.GameUser;
 import com.desertkun.brainout.client.states.ControllerState;
 import com.desertkun.brainout.desktop.client.states.CSSteamInit;
+import com.desertkun.brainout.desktop.client.states.CSSteamUserInit;
 import com.desertkun.brainout.events.*;
 import com.desertkun.brainout.online.KryoNetworkClient;
 import com.desertkun.brainout.online.NetworkClient;
@@ -59,6 +60,18 @@ public class SteamEnvironment extends DesktopEnvironment implements EventReceive
     @Override
     public void initOnline()
     {
+        if (BrainOutClient.getInstance().skipSteamAuth)
+        {
+            // Platform auth bypassed: still init the Steam user/social APIs (the
+            // auth ticket is only needed for the online login service), then go
+            // straight to the privacy-policy/online-init flow like the desktop
+            // build does. The hosted stack resolves the offline account from the
+            // player connection.
+            BrainOutClient.ClientController.initOnline(new CSSteamUserInit());
+
+            return;
+        }
+
         BrainOutClient.ClientController.initOnline(new CSSteamInit());
     }
 

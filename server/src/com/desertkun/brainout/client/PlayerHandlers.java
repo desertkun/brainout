@@ -53,6 +53,7 @@ import com.desertkun.brainout.mode.payload.FreePayload;
 import com.desertkun.brainout.online.*;
 import com.desertkun.brainout.playstate.PlayState;
 import com.desertkun.brainout.playstate.ServerPSEmpty;
+import com.desertkun.brainout.server.LocalMarketService;
 import com.desertkun.brainout.server.ServerConstants;
 import com.desertkun.brainout.server.mapsource.Editor2MapSource;
 import com.desertkun.brainout.utils.MarketUtils;
@@ -193,6 +194,9 @@ public class PlayerHandlers implements Disposable
         handleRequest("fulfill_market_order", this::fulfillMarketOrder);
         handleRequest("assemble_rs_item", this::assembleRealEstateItem);
         handleRequest("cancel_market_order", this::cancelMarketOrder);
+        handleRequest("get_market_items", this::getMarketItemsForClient);
+        handleRequest("get_market_settings", this::getMarketSettingsForClient);
+        handleRequest("list_market_orders", this::listMarketOrdersForClient);
         handleRequest("generate_premises", this::generatePremises);
         handleRequest("real_estate_place_object", this::rsPlaceObject);
         handleRequest("real_estate_remove_object", this::rsRemoveObject);
@@ -675,6 +679,131 @@ public class PlayerHandlers implements Disposable
         }));
     }
 
+    // ---------------------------------------------------------------------
+    // Market read handlers for the client-side offline market proxy.
+    //
+    // The online client talks to the platform MarketService directly. Offline there is
+    // no platform, so the client's proxy (LocalMarketServiceClient) routes these reads
+    // through the server, where LocalMarketService holds the data. They mirror the
+    // MarketService read API one-to-one.
+    // ---------------------------------------------------------------------
+
+    private void getMarketItemsForClient(JSONObject args, int id, ClientRequest request)
+    {
+        BrainOutServer.PostRunnable(() ->
+        {
+            MarketService marketService = MarketService.Get();
+
+            if (marketService == null)
+            {
+                request.error(id, "no_service");
+                return;
+            }
+
+            marketService.getMarketItems("freeplay", playerClient.getAccessToken(),
+                (r, result, entries) -> BrainOutServer.PostRunnable(() ->
+            {
+                if (result != Request.Result.success)
+                {
+                    request.error(id, result.toString());
+                    return;
+                }
+
+                JSONObject ra = new JSONObject();
+                ra.put("items", LocalMarketService.encodeItems(entries));
+                request.success(id, ra);
+            }));
+        });
+    }
+
+    private void getMarketSettingsForClient(JSONObject args, int id, ClientRequest request)
+    {
+        BrainOutServer.PostRunnable(() ->
+        {
+            MarketService marketService = MarketService.Get();
+
+            if (marketService == null)
+            {
+                request.error(id, "no_service");
+                return;
+            }
+
+            marketService.getMarketSettings("freeplay", playerClient.getAccessToken(),
+                (r, result, settings) -> BrainOutServer.PostRunnable(() ->
+            {
+                if (result != Request.Result.success)
+                {
+                    request.error(id, result.toString());
+                    return;
+                }
+
+                request.success(id, settings != null ? settings : new JSONObject());
+            }));
+        });
+    }
+
+    private void listMarketOrdersForClient(JSONObject args, int id, ClientRequest request)
+    {
+        BrainOutServer.PostRunnable(() ->
+        {
+            MarketService marketService = MarketService.Get();
+
+            if (marketService == null)
+            {
+                request.error(id, "no_service");
+                return;
+            }
+
+            boolean mine = args.optBoolean("mine", false);
+
+            int offset = args.optInt("offset", 0);
+            int limit = args.optInt("limit", 100);
+
+            MarketService.ListMarketOrdersCallback callback = (r, result, entries) ->
+                BrainOutServer.PostRunnable(() ->
+            {
+                if (result != Request.Result.success)
+                {
+                    request.error(id, result.toString());
+                    return;
+                }
+
+                JSONObject ra = new JSONObject();
+                ra.put("orders", LocalMarketService.encodeOrders(entries));
+                request.success(id, ra);
+            });
+
+            if (mine)
+            {
+                marketService.listMyOrders("freeplay", playerClient.getAccessToken(), callback);
+                return;
+            }
+
+            marketService.listOrders("freeplay",
+                args.optString("account", null),
+                args.optString("give_item", null),
+                0, MarketService.ListOrderComparison.none,
+                args.optJSONObject("give_item_payload"),
+                args.optString("take_item", null),
+                0, MarketService.ListOrderComparison.none,
+                null,
+                markerOrder(args.optString("order", "none")),
+                playerClient.getAccessToken(), callback, offset, limit);
+        });
+    }
+
+    private static MarketService.MarkerEntriesOrder markerOrder(String name)
+    {
+        try
+        {
+            return MarketService.MarkerEntriesOrder.valueOf(name);
+        }
+        catch (IllegalArgumentException e)
+        {
+            return MarketService.MarkerEntriesOrder.none;
+        }
+    }
+
     private void generatePremises(JSONObject args, int id, ClientRequest request)
     {
         String location_ = args.optString("location", null);
@@ -707,9 +836,10 @@ public class PlayerHandlers implements Disposable
         EnterPremisesDoorData enterDoor = ((EnterPremisesDoorData) enterDoorActive);
 
         MarketService marketService = MarketService.Get();
-        LoginService loginService = LoginService.Get();
 
-        if (marketService == null || loginService == null)
+        // loginService is not needed here: ownership is carried by the access token, and
+        // offline hosting uses the fixed offline identity (see LocalMarketService).
+        if (marketService == null)
         {
             return;
         }
@@ -4261,15 +4391,20 @@ public class PlayerHandlers implements Disposable
 
             Shop.ShopItem shopItem = ownableContent.getShopItem();
 
-            float currentAmount = playerClient.getProfile().getStats().get(shopItem.getCurrency(), 0.0f);
-
-            if (currentAmount < shopItem.getAmount())
+            // Sandbox mode: the item is granted without checking or deducting any currency.
+            if (!Constants.Core.isSandboxMode())
             {
-                request.error(id, "MENU_NOT_ENOUGH_RU");
-                return;
+                float currentAmount = playerClient.getProfile().getStats().get(shopItem.getCurrency(), 0.0f);
+
+                if (currentAmount < shopItem.getAmount())
+                {
+                    request.error(id, "MENU_NOT_ENOUGH_RU");
+                    return;
+                }
+
+                playerClient.addStat(shopItem.getCurrency(), -shopItem.getAmount());
             }
 
-            playerClient.addStat(shopItem.getCurrency(), -shopItem.getAmount());
             playerClient.getProfile().addItem(ownableContent, 1);
             playerClient.gotOwnable(ownableContent, "purchase", ClientProfile.OnwAction.owned, 1);
             playerClient.sendUserProfile();

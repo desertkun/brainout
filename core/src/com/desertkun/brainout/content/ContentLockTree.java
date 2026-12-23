@@ -6,6 +6,9 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.ObjectMap;
 import com.desertkun.brainout.BrainOut;
 import com.desertkun.brainout.Constants;
+import com.desertkun.brainout.content.battlepass.BattlePass;
+import com.desertkun.brainout.content.quest.Quest;
+import com.desertkun.brainout.content.quest.Tree;
 import com.desertkun.brainout.online.UserProfile;
 import com.desertkun.brainout.utils.LocalizedString;
 import com.desertkun.brainout.utils.UnlockSubscription;
@@ -384,8 +387,37 @@ public class ContentLockTree extends Content
         this.items.clear();
     }
 
+    /**
+     * Progression systems, not purchasable unlockables: they keep their normal requirements
+     * even in sandbox mode, otherwise quests, contracts, achievements and the battle pass
+     * would all read as already completed and stop being meaningful.
+     */
+    private static boolean isSandboxUnlockable(OwnableContent content)
+    {
+        // The market pass is an achievement, but it only gates the market menus and the
+        // market handlers — sandbox hosting needs the market reachable, so it is the one
+        // achievement that unlocks for free.
+        if (content instanceof Achievement && "market-pass".equals(content.getID()))
+        {
+            return true;
+        }
+
+        return !(content instanceof Quest)
+                && !(content instanceof Tree)
+                && !(content instanceof Contract)
+                && !(content instanceof ContractGroup)
+                && !(content instanceof Achievement)
+                && !(content instanceof Medal)
+                && !(content instanceof BattlePass);
+    }
+
     public boolean isItemUnlocked(OwnableContent content, UserProfile userProfile)
     {
+        if (Constants.Core.isSandboxMode() && isSandboxUnlockable(content))
+        {
+            return true;
+        }
+
         LockItem item = items.get(content.getID());
 
         return item == null || item.isUnlocked(userProfile);

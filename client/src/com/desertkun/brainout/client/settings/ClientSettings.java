@@ -70,6 +70,10 @@ public abstract class ClientSettings extends CoreSettings
     {
         super.write(json);
 
+        // Keep the sandbox flag in sync with the effective value so that saving
+        // settings from the menu does not silently drop a manual "sandbox": false.
+        json.writeValue("sandbox", isSandbox());
+
         root.write(json);
 
         json.writeObjectStart("game-pads");
@@ -88,6 +92,9 @@ public abstract class ClientSettings extends CoreSettings
     public void read(Json json, JsonValue jsonData)
     {
         super.read(json, jsonData);
+
+        // Sandbox mode: all content unlocked and free. On unless the settings say otherwise.
+        setSandbox(jsonData.getBoolean("sandbox", true));
 
         root.read(json, jsonData);
 

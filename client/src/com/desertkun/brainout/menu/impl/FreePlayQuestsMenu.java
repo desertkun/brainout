@@ -390,9 +390,9 @@ public class FreePlayQuestsMenu extends Menu
     {
         if (!BrainOut.OnlineEnabled())
         {
-            popMeAndPushMenu(new AlertPopup(
-                BrainOutClient.Env.getOfflineBuildError("Run Server Free Play.bat")
-            ));
+            // Offline there is no party service; on a hosted server "co-op" just
+            // means everyone connects to the same persistent free play world.
+            connectFreePlayServerOffline();
             return;
         }
 
@@ -417,13 +417,26 @@ public class FreePlayQuestsMenu extends Menu
     {
         if (!BrainOut.OnlineEnabled())
         {
-            popMeAndPushMenu(new AlertPopup(
-                BrainOutClient.Env.getOfflineBuildError("Run Server Free Play.bat")
-            ));
+            connectFreePlayServerOffline();
             return;
         }
 
         BrainOutClient.ClientController.setState(new CSFreeplaySolo(selectedRegion));
+    }
+
+    /**
+     * Offline handoff into the hosted free play server.
+     *
+     * See {@link OfflineHandoff} for how the target address is derived and
+     * how it can be overridden with the brainout.lobby.freeplayServer property.
+     */
+    private void connectFreePlayServerOffline()
+    {
+        OfflineHandoff.connect("brainout.lobby.freeplayServer", 6, () ->
+            BrainOutClient.getInstance().topState().pushMenu(new AlertPopup(
+                BrainOutClient.Env.getOfflineBuildError("Run Server Free Play.bat")
+            ))
+        );
     }
 
     private void renderQuestPage(Table page, Tree tree, Quest currentQuest)

@@ -700,6 +700,10 @@ public class PlayerClient extends Client
     {
         JSONObject defaultProfile = new JSONObject(Gdx.files.local("default-profile.json").readString("UTF-8"));
         setProfile(defaultProfile);
+
+        // Offline hosting has no login service, so pin the account to the fixed offline
+        // identity. The local market keys storage and orders off it (see LocalMarketService).
+        accessTokenAccount = ServerConstants.Online.OFFLINE_ACCOUNT;
     }
 
     private void extend(String token)
@@ -2594,6 +2598,34 @@ public class PlayerClient extends Client
         }
     }
 
+    /**
+     * Takes the price of a purchase out of the wallet.
+     *
+     * In sandbox mode purchases are free: the price is neither checked nor deducted, so the
+     * player's balance is left exactly as it was. Returns false only when the player really
+     * cannot afford the item.
+     */
+    private boolean chargeForPurchase(OwnableContent content, Shop.ShopItem shopItem)
+    {
+        if (Constants.Core.isSandboxMode())
+        {
+            return true;
+        }
+
+        int need = shopItem.getAmount();
+        float amount = profile.getStats().get(shopItem.getCurrency(), 0.0f);
+
+        if (amount < need)
+        {
+            return false;
+        }
+
+        resourceEvent(-need, shopItem.getCurrency(), "purchase", content.getID());
+        profile.getStats().put(shopItem.getCurrency(), amount - need);
+
+        return true;
+    }
+
     private void purchaseContent(Content content)
     {
         if (content instanceof StoreSlotItem)
@@ -2608,16 +2640,8 @@ public class PlayerClient extends Client
 
             if (shopItem != null)
             {
-                int need = shopItem.getAmount();
-                float amount = profile.getStats().get(shopItem.getCurrency(), 0.0f);
-
-                if (amount >= need)
+                if (chargeForPurchase(storeSlotItem, shopItem))
                 {
-                    float update = amount - need;
-
-                    resourceEvent(-need, shopItem.getCurrency(), "purchase", storeSlotItem.getID());
-                    profile.getStats().put(shopItem.getCurrency(), update);
-
                     ServerStoreItemComponent ssi = storeSlotItem.getComponentFrom(ServerStoreItemComponent.class);
 
                     if (ssi != null)
@@ -2656,41 +2680,38 @@ public class PlayerClient extends Client
 
                     float amount = profile.getStats().get(shopItem.getCurrency(), 0.0f);
 
-                    if (amount >= need)
+                    if (!chargeForPurchase(toGet, shopItem))
                     {
-                        String rewardId = "purchase-" + shopItem.getCurrency();
-                        float a = need * BrainOutServer.getInstance().getSettings().getPrice(rewardId);
-
-                        if (a != 0)
-                        {
-                            award(NotifyAward.techScore, a);
-                            notify(NotifyAward.techScore, a, NotifyReason.purchase, NotifyMethod.message, null);
-                        }
-
-                        float update = amount - need;
-
-                        resourceEvent(-need, shopItem.getCurrency(), "purchase", toGet.getID());
-                        profile.getStats().put(shopItem.getCurrency(), update);
-
-                        resourceEvent(1, "item", "ownable", toGet.getID());
-                        toGet.addItem(profile, 1);
-
-                        log("Purchased: " + toGet.getID() + " for: " + shopItem.getCurrency() + " of " +
-                            shopItem.getCurrency());
-
-                        if (toGet instanceof Upgrade)
-                        {
-                            addStat("weapon-upgrade", 1);
-                            addStat("weapon-action", 1);
-                        }
-
-                        profile.setDirty();
-
-                        PlayerClient.this.notify(NotifyAward.ownable, amount, NotifyReason.gotOwnable,
-                                NotifyMethod.install, new ContentND(toGet));
-
-                        sendUserProfile();
+                        return;
                     }
+
+                    String rewardId = "purchase-" + shopItem.getCurrency();
+                    float a = need * BrainOutServer.getInstance().getSettings().getPrice(rewardId);
+
+                    if (a != 0)
+                    {
+                        award(NotifyAward.techScore, a);
+                        notify(NotifyAward.techScore, a, NotifyReason.purchase, NotifyMethod.message, null);
+                    }
+
+                    resourceEvent(1, "item", "ownable", toGet.getID());
+                    toGet.addItem(profile, 1);
+
+                    log("Purchased: " + toGet.getID() + " for: " + shopItem.getCurrency() + " of " +
+                        shopItem.getCurrency());
+
+                    if (toGet instanceof Upgrade)
+                    {
+                        addStat("weapon-upgrade", 1);
+                        addStat("weapon-action", 1);
+                    }
+
+                    profile.setDirty();
+
+                    PlayerClient.this.notify(NotifyAward.ownable, amount, NotifyReason.gotOwnable,
+                            NotifyMethod.install, new ContentND(toGet));
+
+                    sendUserProfile();
                 }
             }
         }

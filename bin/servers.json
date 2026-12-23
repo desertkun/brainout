@@ -1,0 +1,12 @@
+[
+    {
+        "name": "Public (game.xixx.dev)",
+        "server_domain": "xixx.dev",
+        "lobby_server": "game.xixx.dev;36555;36556;36557"
+    },
+    {
+        "name": "Local host (127.0.0.1)",
+        "server_domain": "xixx.dev",
+        "lobby_server": "127.0.0.1;37555;37556;37557"
+    }
+]

@@ -440,7 +440,16 @@ public class StoreMenu extends Menu
             boolean boostPrice = true;
             boolean strike = discount >= 75;
 
-            if (discount == 0 && onlyOne)
+            // Sandbox mode: everything is free, so there is no discount and no old price to strike through.
+            boolean sandbox = Constants.Core.isSandboxMode();
+
+            if (sandbox)
+            {
+                discount = 0;
+                strike = false;
+            }
+
+            if (!sandbox && discount == 0 && onlyOne)
             {
                 Store.Tier.Price campaignPrice = getCampaignPrice();
 
@@ -744,7 +753,9 @@ public class StoreMenu extends Menu
 
             String currency = offlinePrice.getString("currency");
 
-            if (BrainOutClient.ClientController.getUserProfile().getStats().get(currency, 0.0f) < totalPrice)
+            // Sandbox mode: the offline purchase is free, never nag about the balance.
+            if (!Constants.Core.isSandboxMode()
+                && BrainOutClient.ClientController.getUserProfile().getStats().get(currency, 0.0f) < totalPrice)
             {
                 Menu.playSound(MenuSound.denied);
 
@@ -829,6 +840,13 @@ public class StoreMenu extends Menu
 
         private void calculatePrice()
         {
+            // Sandbox mode: nothing in the store costs anything.
+            if (Constants.Core.isSandboxMode())
+            {
+                totalPrice = 0;
+                return;
+            }
+
             if (item.getPublicPayload().has("offline-price"))
             {
                 JSONObject offlinePrice = item.getPublicPayload().optJSONObject("offline-price");
@@ -883,6 +901,13 @@ public class StoreMenu extends Menu
             calculatePrice();
 
             amountTitle.setText(String.valueOf(amount));
+
+            // Sandbox mode: no price tag, just say the item is free.
+            if (Constants.Core.isSandboxMode())
+            {
+                buyButton.setText(L.get("MENU_FREE"));
+                return;
+            }
 
             if (item.getPublicPayload().has("offline-price"))
             {

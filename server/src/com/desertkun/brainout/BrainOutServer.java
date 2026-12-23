@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.Json;
 import com.badlogic.gdx.utils.ObjectMap;
 import com.beust.jcommander.JCommander;
 import com.beust.jcommander.Parameter;
+import com.desertkun.brainout.Constants;
 import com.desertkun.brainout.client.Client;
 import com.desertkun.brainout.client.PlayerClient;
 import com.desertkun.brainout.common.enums.DisconnectReason;
@@ -33,6 +34,7 @@ import org.anthillplatform.runtime.server.GameServerController;
 import org.anthillplatform.runtime.services.DiscoveryService;
 import org.anthillplatform.runtime.services.GameService;
 import org.anthillplatform.runtime.services.LoginService;
+import org.anthillplatform.runtime.services.MarketService;
 import com.esotericsoftware.kryonet.KryoSerialization;
 import com.esotericsoftware.kryonet.Listener;
 import com.esotericsoftware.kryonet.Server;
@@ -274,7 +276,14 @@ public class BrainOutServer extends BrainOut implements Runnable
         BrainOut.R.tag(json);
         Settings = json.fromJson(ServerSettings.class, settingsFile);
 
+        Constants.Core.setSandboxMode(Settings.isSandbox());
+
         if (Log.INFO) Log.info("Settings parsed!");
+
+        if (Log.INFO && Constants.Core.isSandboxMode())
+        {
+            Log.info("Sandbox mode is ON: all content is unlocked and free, currency is untouched");
+        }
 
         Controller.getClients().init();
 
@@ -727,6 +736,16 @@ public class BrainOutServer extends BrainOut implements Runnable
 
             JSONObject servicesList = new JSONObject(services);
 
+            // Swap the file-backed market in BEFORE any service is registered, so
+            // setService() picks up the replacement class (existing services win
+            // over later registrations). Keeps the market working on a platform
+            // that has no market service. Reversible: drop "localMarket" from the
+            // server settings JSON.
+            if (Settings.isLocalMarket())
+            {
+                registerLocalMarketService();
+            }
+
             Online.setService(DiscoveryService.ID, "");
 
             for (String id : servicesList.keySet())
@@ -745,6 +764,12 @@ public class BrainOutServer extends BrainOut implements Runnable
             }
 
             loginService.setCurrentAccessToken(loginService.newAccessToken(accessToken));
+        }
+        else if (Settings.isLocalMarket())
+        {
+            // Offline hosting with the local market flag: swap the platform market for a
+            // file-backed one so the market and real-estate flows work without the platform.
+            registerLocalMarketService();
         }
 
         if (Log.INFO) Log.info("Initialized!");
@@ -767,6 +792,37 @@ public class BrainOutServer extends BrainOut implements Runnable
         if (hasOnlineController())
         {
             initOnlineController(settings);
+        }
+    }
+
+    /**
+     * Replaces the platform market with the file-backed {@link LocalMarketService} and
+     * instantiates it, so {@code MarketService.Get()} returns a working service offline.
+     *
+     * <p>The runtime keeps its service classes in a private map; we swap the "market" entry
+     * for ours and then let the public {@code setService} build the instance. Nothing else
+     * changes — no extra ports or processes.</p>
+     */
+    private void registerLocalMarketService()
+    {
+        try
+        {
+            java.lang.reflect.Field field = AnthillRuntime.class.getDeclaredField("servicesClasses");
+            field.setAccessible(true);
+
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Class<?>> servicesClasses =
+                (java.util.Map<String, Class<?>>) field.get(Online);
+
+            servicesClasses.put(MarketService.ID, LocalMarketService.class);
+
+            Online.setService(MarketService.ID, "");
+
+            if (Log.INFO) Log.info("Local market registered: file-backed market service is active");
+        }
+        catch (Exception e)
+        {
+            if (Log.ERROR) Log.error("Failed to register the local market service: " + e.getMessage());
         }
     }
 

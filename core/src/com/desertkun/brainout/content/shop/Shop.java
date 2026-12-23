@@ -144,6 +144,12 @@ public class Shop extends Content
 
     public boolean isFree(OwnableContent content)
     {
+        // Sandbox mode: nothing has a price, whatever the shop data says.
+        if (Constants.Core.isSandboxMode())
+        {
+            return true;
+        }
+
         return items.get(content.getID()) == null;
     }
 }

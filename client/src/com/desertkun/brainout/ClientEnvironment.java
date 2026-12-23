@@ -73,7 +73,7 @@ public abstract class ClientEnvironment extends Environment
         return true;
     }
 
-    public boolean greenlightEnabled() { return true; }
+    public boolean greenlightEnabled() { return false; }
 
     public boolean enableNSFW()
     {

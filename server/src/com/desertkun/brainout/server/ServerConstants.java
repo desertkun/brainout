@@ -71,6 +71,11 @@ public class ServerConstants extends Constants
             "message_authoritative,event_write,event_join,party_create,profile,profile_multi," +
             "market,market_post_order,market_update_item,market_delete_order";
 
+        // The single fixed identity used when offline hosting is enabled. The market and
+        // real-estate handlers key ownership off this account, since there is no login
+        // service to mint access tokens offline.
+        public static final String OFFLINE_ACCOUNT = "offline";
+
         public static class ProfileFields
         {
             public static final String SCORE = "score";
